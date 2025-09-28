@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Corner Entry & Stop Calculator</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; line-height: 1.4; }
+  h1 { font-size: 20px; margin-bottom: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; flex: 1 1 320px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  input[type=range] { width: 100%; }
+  .out { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; background:#fafafa; border:1px solid #eee; border-radius:8px; padding:8px; }
+  .kpi { font-size: 28px; font-weight: 700; }
+  .muted { color: #666; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Right‑hand Bend: Red→Turquoise 20 m, then 2 m to obstruction</h1>
+<p>Dry UK road, typical touring tyres. Adjust sliders to match assumptions. Outputs update live.</p>
+
+<div class="row">
+  <div class="card">
+    <label>Entry speed (mph): <span id="entry_mph_val" class="kpi">35</span></label>
+    <input id="entry_mph" type="range" min="10" max="50" step="0.1" value="35" />
+    <div class="muted">Use ~35–38 mph for ~40° lean on a 30–33 m radius.</div>
+  </div>
+  <div class="card">
+    <label>Lean‑braking (g): <span id="a1g_val" class="kpi">0.50</span></label>
+    <input id="a1g" type="range" min="0.00" max="1.00" step="0.01" value="0.50" />
+    <div class="muted">Spare longitudinal grip while leaned. Typical range 0.45–0.55 g.</div>
+  </div>
+  <div class="card">
+    <label>Upright braking (g): <span id="a2g_val" class="kpi">0.90</span></label>
+    <input id="a2g" type="range" min="0.00" max="1.00" step="0.01" value="0.90" />
+    <div class="muted">ABS stop on clean, dry chip‑seal is ~0.9–1.0 g.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="card">
+    <div><strong>Speed at turquoise (mph):</strong></div>
+    <div id="v_turq" class="out kpi">–</div>
+    <div class="muted">After 20 m of lean‑braking.</div>
+  </div>
+  <div class="card">
+    <div><strong>Max speed at turquoise to stop in 2 m (mph):</strong></div>
+    <div id="v_limit" class="out kpi">–</div>
+    <div class="muted">Upright braking only over last 2 m.</div>
+  </div>
+  <div class="card">
+    <div><strong>Impact speed (mph):</strong></div>
+    <div id="v_imp" class="out kpi">–</div>
+    <div class="muted">If you cannot stop in 2 m.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="card">
+    <div><strong>No‑contact entry limit (mph):</strong></div>
+    <div id="v0_limit" class="out kpi">–</div>
+    <div class="muted">Max entry that still allows a stop within 2 m (given the g sliders).</div>
+  </div>
+  <div class="card">
+    <div><strong>Assumptions</strong></div>
+    <div class="out">Red→Turquoise = 20 m; Turquoise→Car = 2 m<br/>g = 9.81 m/s²; mph→m/s = ×0.44704</div>
+  </div>
+</div>
+
+<script>
+const g = 9.81;
+const mph2mps = 0.44704;
+const s1 = 20;  // red to turquoise
+const d2 = 2;   // turquoise to car
+
+const entryEl = document.getElementById('entry_mph');
+const a1gEl = document.getElementById('a1g');
+const a2gEl = document.getElementById('a2g');
+
+const entryVal = document.getElementById('entry_mph_val');
+const a1gVal = document.getElementById('a1g_val');
+const a2gVal = document.getElementById('a2g_val');
+
+const vturqOut = document.getElementById('v_turq');
+const vlimOut = document.getElementById('v_limit');
+const vimpOut = document.getElementById('v_imp');
+const v0limOut = document.getElementById('v0_limit');
+
+function calc() {
+  const entry_mph = parseFloat(entryEl.value);
+  const a1g = parseFloat(a1gEl.value);
+  const a2g = parseFloat(a2gEl.value);
+
+  entryVal.textContent = entry_mph.toFixed(1);
+  a1gVal.textContent = a1g.toFixed(2);
+  a2gVal.textContent = a2g.toFixed(2);
+
+  const v0 = entry_mph * mph2mps;
+  const a1 = -a1g * g;
+  const a2 =  a2g * g;
+
+  // Speed at turquoise
+  let vturq2 = v0*v0 + 2*a1*s1;
+  if (vturq2 < 0) vturq2 = 0;
+  const vturq = Math.sqrt(vturq2);
+  const vturq_mph = vturq / mph2mps;
+
+  // Upright stop limit (max v at turquoise to stop in 2 m)
+  const v_limit_mps = Math.sqrt(2*a2*d2);
+  const v_limit_mph = v_limit_mps / mph2mps;
+
+  // Impact speed if cannot stop
+  let impact2 = vturq2 - 2*a2*d2;
+  if (impact2 < 0) impact2 = 0;
+  const vimpact = Math.sqrt(impact2);
+  const vimpact_mph = vimpact / mph2mps;
+
+  // Entry limit for no contact (solve for v0_max)
+  const v0_max = Math.sqrt(2*a2*d2 - 2*a1*s1);
+  const v0_max_mph = v0_max / mph2mps;
+
+  vturqOut.textContent = vturq_mph.toFixed(1);
+  vlimOut.textContent = v_limit_mph.toFixed(1);
+  vimpOut.textContent = vimpact_mph.toFixed(1);
+  v0limOut.textContent = isFinite(v0_max_mph) ? v0_max_mph.toFixed(1) : "—";
+}
+
+[entryEl, a1gEl, a2gEl].forEach(el => el.addEventListener('input', calc));
+calc();
+</script>
+</body>
+</html>
